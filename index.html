@@ -510,6 +510,89 @@
   .step a { color: var(--orange); text-decoration: none; }
   .step a:hover { text-decoration: underline; }
 
+  /* ── GAME ── */
+  .game-section-dioge {
+    padding: 120px 80px;
+    background: #0d0d0d;
+    border-top: 5px solid rgba(255,215,0,0.15);
+    text-align: center;
+  }
+
+  .game-desc {
+    font-family: 'Special Elite', cursive;
+    font-size: 1rem;
+    color: rgba(245,240,232,0.5);
+    margin-bottom: 40px;
+    letter-spacing: 2px;
+  }
+
+  .game-wrap {
+    display: inline-block;
+    position: relative;
+  }
+
+  #dioge-canvas {
+    display: block;
+    border: 3px solid var(--yellow);
+    box-shadow: 0 0 40px rgba(255,215,0,0.15), inset 0 0 40px rgba(0,0,0,0.5);
+    max-width: 100%;
+    cursor: none;
+  }
+
+  .game-hud {
+    display: flex;
+    justify-content: space-between;
+    padding: 14px 20px;
+    background: var(--yellow);
+    border: 3px solid var(--yellow);
+    border-top: none;
+  }
+
+  .hud-item {
+    font-family: 'Oswald', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--black);
+    text-transform: uppercase;
+  }
+
+  .hud-item span {
+    color: var(--black);
+    margin-left: 8px;
+  }
+
+  .game-start-btn {
+    margin-top: 20px;
+    background: var(--yellow);
+    color: var(--black);
+    border: 3px solid var(--black);
+    padding: 16px 48px;
+    font-family: 'Oswald', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.1s;
+    display: block;
+    width: 100%;
+  }
+  .game-start-btn::after {
+    content: '';
+    position: absolute;
+    inset: 4px -4px -4px 4px;
+    border: 3px solid var(--black);
+  }
+  .game-start-btn:hover { transform: translate(-3px,-3px); background: var(--orange); }
+  .game-start-btn:active { transform: translate(2px,2px); }
+
+  @media (max-width: 768px) {
+    .game-section-dioge { padding: 80px 24px; }
+    #dioge-canvas { width: 100%; height: auto; }
+  }
+
   /* ── FOOTER ── */
   footer {
     background: var(--yellow);
@@ -626,7 +709,7 @@
 <!-- STATS -->
 <div class="stats-section">
   <div class="stat-item">
-    <span class="stat-num">0%</span>
+    <span class="stat-num">2%</span>
     <div class="stat-label">Tax</div>
   </div>
   <div class="stat-item">
@@ -692,6 +775,40 @@
   </div>
 </section>
 
+<!-- GAME -->
+<section class="game-section-dioge">
+  <div class="section-tag">// mini game</div>
+  <h2 class="section-title">CATCH THE <span>COINS</span></h2>
+  <p class="game-desc">Move the dog. Catch gold. Dodge bombs. Don't be a degen.</p>
+
+  <div class="game-wrap">
+    <canvas id="dioge-canvas" width="600" height="420"></canvas>
+    <div class="game-hud">
+      <div class="hud-item">SCORE <span id="d-score">0</span></div>
+      <div class="hud-item">BEST <span id="d-best">0</span></div>
+      <div class="hud-item">LIVES <span id="d-lives">🖕🖕🖕</span></div>
+    </div>
+    <button class="game-start-btn" id="d-btn" onclick="diogeGame.start()">🎮 START</button>
+  </div>
+</section>
+
+<!-- GAME 2: RUNNER -->
+<section class="game-section-dioge" style="border-top: 5px solid var(--yellow);">
+  <div class="section-tag">// mini game 2</div>
+  <h2 class="section-title">DOGE <span>RUNNER</span></h2>
+  <p class="game-desc">Jump over bombs. Collect coins. Don't stop running.</p>
+
+  <div class="game-wrap">
+    <canvas id="runner-canvas" width="600" height="240"></canvas>
+    <div class="game-hud">
+      <div class="hud-item">SCORE <span id="r-score">0</span></div>
+      <div class="hud-item">BEST <span id="r-best">0</span></div>
+      <div class="hud-item">SPACE / TAP to jump</div>
+    </div>
+    <button class="game-start-btn" id="r-btn" onclick="runnerGame2.start()">🎮 START</button>
+  </div>
+</section>
+
 <!-- HOW TO BUY -->
 <section class="buy-section">
   <div class="section-tag">// how to ape in</div>
@@ -745,7 +862,445 @@ const msgs = ['🖕 $DIOGE', '🔥 GORK TWEETED IT', '💰 SIT ON YOUR COINS', '
 const full = [...msgs,...msgs,...msgs];
 document.getElementById('ticker').innerHTML = full.map(m=>`<span>${m}</span>`).join('');
 
-// Copy CA
+// ====== DIOGE GAME ======
+const diogeGame = (() => {
+  const cv = document.getElementById('dioge-canvas');
+  const cx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const CATCHER_W = 70, CATCHER_H = 16;
+  const CATCHER_Y = H - 44;
+
+  let state = 'idle', score = 0, best = 0, lives = 3;
+  let items = [], particles = [], frameCount = 0, spawnT = 0;
+  let px = W / 2, raf = null;
+
+  // Load dog image
+  const dogImg = new Image();
+  dogImg.src = document.getElementById('dogeImg').src;
+
+  // Mouse / touch control
+  cv.addEventListener('mousemove', e => {
+    const r = cv.getBoundingClientRect();
+    px = (e.clientX - r.left) * (W / r.width);
+    px = Math.max(CATCHER_W/2, Math.min(W - CATCHER_W/2, px));
+  });
+  cv.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect();
+    px = (e.touches[0].clientX - r.left) * (W / r.width);
+    px = Math.max(CATCHER_W/2, Math.min(W - CATCHER_W/2, px));
+  }, { passive: false });
+
+  function getSpeed() { return Math.min(5, 1.8 + frameCount * 0.002); }
+
+  function spawnItem() {
+    const x = 40 + Math.random() * (W - 80);
+    const isBomb = Math.random() < Math.min(0.5, 0.18 + frameCount * 0.0004);
+    const spd = getSpeed() + Math.random() * 0.8;
+    items.push({ x, y: -30, isBomb, speed: spd, rot: Math.random() * Math.PI * 2, spin: (Math.random()-0.5)*0.1 });
+  }
+
+  function spawnParticles(x, y, color) {
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI * 2 * i) / 10 + Math.random() * 0.5;
+      particles.push({ x, y, vx: Math.cos(a)*(2+Math.random()*4), vy: Math.sin(a)*(2+Math.random()*4), life: 1, color });
+    }
+  }
+
+  function updateUI() {
+    document.getElementById('d-score').textContent = score;
+    document.getElementById('d-lives').textContent = '🖕'.repeat(lives) || '💀';
+  }
+
+  function drawBg() {
+    // Dark bg with subtle grid
+    cx.fillStyle = '#0a0a0a';
+    cx.fillRect(0, 0, W, H);
+    cx.strokeStyle = 'rgba(255,215,0,0.04)';
+    cx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) { cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,H); cx.stroke(); }
+    for (let y = 0; y < H; y += 40) { cx.beginPath(); cx.moveTo(0,y); cx.lineTo(W,y); cx.stroke(); }
+    // Ground line
+    cx.strokeStyle = 'rgba(255,215,0,0.2)';
+    cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(0, H-20); cx.lineTo(W, H-20); cx.stroke();
+  }
+
+  function drawItems() {
+    items.forEach(it => {
+      cx.save();
+      cx.translate(it.x, it.y);
+      cx.rotate(it.rot);
+      if (it.isBomb) {
+        cx.font = '28px serif';
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText('💣', 0, 0);
+      } else {
+        // Gold coin
+        cx.beginPath();
+        cx.arc(0, 0, 14, 0, Math.PI * 2);
+        cx.fillStyle = 'rgba(255,215,0,0.15)';
+        cx.fill();
+        cx.strokeStyle = '#FFD700';
+        cx.lineWidth = 2.5;
+        cx.stroke();
+        cx.font = 'bold 13px Oswald, sans-serif';
+        cx.fillStyle = '#FFD700';
+        cx.textAlign = 'center';
+        cx.textBaseline = 'middle';
+        cx.fillText('$', 0, 1);
+      }
+      cx.restore();
+    });
+  }
+
+  function drawParticles() {
+    cx.save();
+    particles.forEach(p => {
+      cx.globalAlpha = p.life;
+      cx.fillStyle = p.color;
+      cx.beginPath();
+      cx.arc(p.x, p.y, 4 * p.life, 0, Math.PI * 2);
+      cx.fill();
+    });
+    cx.restore();
+  }
+
+  function drawCatcher() {
+    // Glow
+    const grd = cx.createRadialGradient(px, CATCHER_Y, 0, px, CATCHER_Y, CATCHER_W);
+    grd.addColorStop(0, 'rgba(255,215,0,0.2)');
+    grd.addColorStop(1, 'rgba(255,215,0,0)');
+    cx.fillStyle = grd;
+    cx.fillRect(px - CATCHER_W, CATCHER_Y - 20, CATCHER_W * 2, 40);
+
+    // Bar
+    cx.fillStyle = '#FFD700';
+    cx.shadowColor = '#FFD700';
+    cx.shadowBlur = 12;
+    const rx = px - CATCHER_W/2, ry = CATCHER_Y - CATCHER_H/2;
+    cx.beginPath();
+    cx.roundRect(rx, ry, CATCHER_W, CATCHER_H, 8);
+    cx.fill();
+    cx.shadowBlur = 0;
+
+    // Dog above catcher
+    if (dogImg.complete && dogImg.naturalWidth > 0) {
+      cx.drawImage(dogImg, px - 28, CATCHER_Y - CATCHER_H/2 - 56, 56, 56);
+    } else {
+      cx.font = '36px serif'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+      cx.fillText('🐶', px, CATCHER_Y - CATCHER_H/2);
+    }
+  }
+
+  function drawSpeed() {
+    const spd = getSpeed();
+    if (spd >= 5) {
+      cx.font = 'bold 15px Oswald, sans-serif';
+      cx.fillStyle = '#FF6B00';
+      cx.textAlign = 'center';
+      cx.fillText('⚡ CHAOS MODE ⚡', W/2, 22);
+    }
+  }
+
+  function drawOverlay(title, sub) {
+    cx.fillStyle = 'rgba(0,0,0,0.82)';
+    cx.fillRect(0, 0, W, H);
+    // Border
+    cx.strokeStyle = '#FFD700';
+    cx.lineWidth = 3;
+    cx.strokeRect(30, 30, W-60, H-60);
+    cx.strokeRect(36, 36, W-72, H-72);
+    // Title
+    cx.font = 'bold 58px "Russo One", sans-serif';
+    cx.fillStyle = '#FFD700';
+    cx.textAlign = 'center';
+    cx.textBaseline = 'middle';
+    cx.shadowColor = '#FF6B00';
+    cx.shadowBlur = 20;
+    cx.fillText(title, W/2, H/2 - 40);
+    cx.shadowBlur = 0;
+    // Score
+    cx.font = '20px "Special Elite", cursive';
+    cx.fillStyle = 'rgba(245,240,232,0.7)';
+    cx.fillText(sub, W/2, H/2 + 20);
+    // Restart hint
+    cx.font = '14px "Oswald", sans-serif';
+    cx.fillStyle = 'rgba(255,215,0,0.5)';
+    cx.letterSpacing = '3px';
+    cx.fillText('CLICK START TO RETRY', W/2, H/2 + 60);
+  }
+
+  function drawIdle() {
+    drawBg();
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    if (dogImg.complete && dogImg.naturalWidth > 0) {
+      cx.drawImage(dogImg, W/2 - 55, H/2 - 100, 110, 110);
+    }
+    cx.font = 'bold 42px "Russo One", sans-serif';
+    cx.fillStyle = '#FFD700';
+    cx.shadowColor = '#FF6B00'; cx.shadowBlur = 16;
+    cx.fillText('CATCH THE COINS', W/2, H/2 + 50);
+    cx.shadowBlur = 0;
+    cx.font = '15px "Special Elite", cursive';
+    cx.fillStyle = 'rgba(245,240,232,0.4)';
+    cx.fillText('move mouse · catch $ · dodge 💣 · no mercy', W/2, H/2 + 88);
+  }
+
+  function loop() {
+    if (state !== 'playing') return;
+    frameCount++;
+    spawnT++;
+
+    const rate = Math.max(28, 80 - Math.floor(frameCount / 30));
+    if (spawnT >= rate) { spawnItem(); spawnT = 0; }
+
+    // Update items
+    items.forEach(it => { it.y += it.speed; it.rot += it.spin; });
+
+    // Collisions
+    items = items.filter(it => {
+      // Caught by catcher
+      if (it.y >= CATCHER_Y - CATCHER_H/2 - 14 && it.y <= CATCHER_Y + CATCHER_H/2 + 14 &&
+          it.x >= px - CATCHER_W/2 - 14 && it.x <= px + CATCHER_W/2 + 14) {
+        if (it.isBomb) {
+          lives = Math.max(0, lives - 1);
+          spawnParticles(it.x, it.y, '#FF3333');
+          updateUI();
+          if (!lives) { end(); return false; }
+        } else {
+          score++;
+          spawnParticles(it.x, it.y, '#FFD700');
+          document.getElementById('d-score').textContent = score;
+        }
+        return false;
+      }
+      // Missed coin = lose life
+      if (it.y > H + 20) {
+        if (!it.isBomb) {
+          lives = Math.max(0, lives - 1);
+          spawnParticles(it.x, H - 20, '#FF6B00');
+          updateUI();
+          if (!lives) { end(); return false; }
+        }
+        return false;
+      }
+      return true;
+    });
+
+    // Update particles
+    particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life -= 0.035; });
+    particles = particles.filter(p => p.life > 0);
+
+    drawBg();
+    drawItems();
+    drawParticles();
+    drawCatcher();
+    drawSpeed();
+
+    raf = requestAnimationFrame(loop);
+  }
+
+  function end() {
+    state = 'over';
+    cancelAnimationFrame(raf);
+    items = [];
+    if (score > best) { best = score; document.getElementById('d-best').textContent = best; }
+    drawBg();
+    const msg = score > 20 ? `SCORE: ${score} — NOT BAD, DEGEN` : score > 10 ? `SCORE: ${score} — MEDIOCRE. TRY HARDER.` : `SCORE: ${score} — NGMI 🖕`;
+    drawOverlay('GAME OVER', msg);
+  }
+
+  // Draw idle when image loads
+  if (dogImg.complete && dogImg.naturalWidth > 0) {
+    drawIdle();
+  } else {
+    dogImg.addEventListener('load', drawIdle);
+    setTimeout(drawIdle, 500);
+  }
+
+  return {
+    start() {
+      cancelAnimationFrame(raf);
+      state = 'playing'; score = 0; lives = 3; frameCount = 0;
+      spawnT = 0; items = []; particles = [];
+      updateUI();
+      document.getElementById('d-btn').textContent = '🔄 RESTART';
+      loop();
+    }
+  };
+})();
+
+// ====== DOGE RUNNER GAME ======
+const runnerGame2 = (() => {
+  const cv = document.getElementById('runner-canvas');
+  const cx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const GROUND = H - 36;
+  const DOG_X = 90;
+  const GRAVITY = 0.75;
+  const JUMP_FORCE = -14;
+
+  let state = 'idle', score = 0, best = 0;
+  let dogY = GROUND, dogVY = 0, isJumping = false, doubleJump = false;
+  let obstacles = [], coins = [], groundX = 0;
+  let speed = 3.5, frameCount = 0, spawnT = 0, coinT = 0, raf = null;
+
+  const dogImg = document.getElementById('dogeImg');
+
+  function jump() {
+    if (state === 'idle' || state === 'over') { runnerGame2.start(); return; }
+    if (!isJumping) { dogVY = JUMP_FORCE; isJumping = true; doubleJump = true; }
+    else if (doubleJump) { dogVY = JUMP_FORCE * 0.85; doubleJump = false; }
+  }
+
+  cv.addEventListener('click', jump);
+  cv.addEventListener('touchstart', e => { e.preventDefault(); jump(); }, { passive: false });
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); jump(); }
+  });
+
+  function spawnObs() {
+    const types = [
+      { emoji: '💣', w: 32, h: 32 },
+      { emoji: '🔥', w: 30, h: 36 },
+    ];
+    const t = types[Math.floor(Math.random() * types.length)];
+    obstacles.push({ x: W, emoji: t.emoji, w: t.w, h: t.h, y: GROUND - t.h + 4 });
+  }
+
+  function spawnCoin() {
+    const y = GROUND - 30 - Math.random() * 50;
+    coins.push({ x: W, y, collected: false });
+  }
+
+  function drawBg() {
+    cx.fillStyle = '#0a0a0a'; cx.fillRect(0, 0, W, H);
+    cx.strokeStyle = 'rgba(255,215,0,0.04)'; cx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) { cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x,H); cx.stroke(); }
+    for (let y = 0; y < H; y += 40) { cx.beginPath(); cx.moveTo(0,y); cx.lineTo(W,y); cx.stroke(); }
+    cx.strokeStyle = 'rgba(255,215,0,0.3)'; cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(0, GROUND+8); cx.lineTo(W, GROUND+8); cx.stroke();
+    cx.strokeStyle = 'rgba(255,215,0,0.12)'; cx.lineWidth = 2;
+    const gx = ((groundX % 60) + 60) % 60;
+    for (let x = -60 + gx; x < W + 60; x += 60) {
+      cx.beginPath(); cx.moveTo(x, GROUND+8); cx.lineTo(x+30, GROUND+8); cx.stroke();
+    }
+  }
+
+  function drawDog() {
+    const bob = state === 'playing' && !isJumping ? Math.sin(frameCount * 0.25) * 2 : 0;
+    if (dogImg && dogImg.complete && dogImg.naturalWidth > 0) {
+      cx.drawImage(dogImg, DOG_X - 22, dogY + bob - 42, 44, 44);
+    } else {
+      cx.font = '32px serif'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+      cx.fillText('🐶', DOG_X, dogY + bob + 4);
+    }
+  }
+
+  function drawObstacles() {
+    obstacles.forEach(ob => {
+      cx.font = ob.h + 'px serif'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+      cx.fillText(ob.emoji, ob.x, ob.y + ob.h);
+    });
+  }
+
+  function drawCoins() {
+    coins.forEach(c => {
+      if (c.collected) return;
+      cx.save();
+      cx.beginPath(); cx.arc(c.x, c.y, 11, 0, Math.PI*2);
+      cx.fillStyle = 'rgba(255,215,0,0.12)'; cx.fill();
+      cx.strokeStyle = '#FFD700'; cx.lineWidth = 2; cx.stroke();
+      cx.font = 'bold 11px Oswald,sans-serif';
+      cx.fillStyle = '#FFD700'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText('$', c.x, c.y + 1);
+      cx.restore();
+    });
+  }
+
+  function checkCollision() {
+    return obstacles.some(ob => {
+      const m = 8;
+      return DOG_X+18-m > ob.x-ob.w/2+m && DOG_X-18+m < ob.x+ob.w/2-m &&
+             dogY-2 > ob.y-m && dogY-36+m < ob.y+ob.h-m;
+    });
+  }
+
+  function drawScene() {
+    drawBg(); drawCoins(); drawObstacles(); drawDog();
+    cx.font = 'bold 18px "Oswald",sans-serif'; cx.fillStyle='rgba(255,215,0,0.6)'; cx.textAlign='right';
+    cx.fillText(Math.floor(frameCount/8), W-20, 28);
+    if (speed >= 8) {
+      cx.font='bold 13px "Oswald",sans-serif'; cx.fillStyle='#FF6B00'; cx.textAlign='center';
+      cx.fillText('⚡ NO BRAKES ⚡', W/2, 22);
+    }
+  }
+
+  function drawIdle() {
+    drawBg();
+    if (dogImg && dogImg.complete && dogImg.naturalWidth > 0) cx.drawImage(dogImg, DOG_X-22, GROUND-42, 44, 44);
+    cx.font='bold 32px "Russo One",sans-serif'; cx.fillStyle='#FFD700';
+    cx.textAlign='center'; cx.textBaseline='middle';
+    cx.shadowColor='#FF6B00'; cx.shadowBlur=14;
+    cx.fillText('DOGE RUNNER', W/2, H/2-10); cx.shadowBlur=0;
+    cx.font='13px "Special Elite",cursive'; cx.fillStyle='rgba(245,240,232,0.4)';
+    cx.fillText('click · space · tap to jump · double jump OK', W/2, H/2+22);
+  }
+
+  function end() {
+    state='over'; cancelAnimationFrame(raf);
+    const s = Math.floor(frameCount/8);
+    if (s > best) { best=s; document.getElementById('r-best').textContent=best; }
+    drawScene();
+    cx.fillStyle='rgba(0,0,0,0.78)'; cx.fillRect(0,0,W,H);
+    cx.strokeStyle='#FFD700'; cx.lineWidth=3; cx.strokeRect(20,20,W-40,H-40);
+    cx.font='bold 46px "Russo One",sans-serif'; cx.fillStyle='#FFD700';
+    cx.textAlign='center'; cx.textBaseline='middle';
+    cx.shadowColor='#FF6B00'; cx.shadowBlur=16;
+    cx.fillText('REKT', W/2, H/2-24); cx.shadowBlur=0;
+    cx.font='15px "Special Elite",cursive'; cx.fillStyle='rgba(245,240,232,0.65)';
+    const msg = s>80?`SCORE: ${s} — DECENT 🖕`:s>40?`SCORE: ${s} — NGMI BUT OK`:`SCORE: ${s} — PURE DEGEN`;
+    cx.fillText(msg, W/2, H/2+16);
+    cx.font='12px "Oswald",sans-serif'; cx.fillStyle='rgba(255,215,0,0.4)';
+    cx.fillText('CLICK TO RETRY', W/2, H/2+46);
+  }
+
+  if (dogImg && dogImg.complete && dogImg.naturalWidth > 0) drawIdle();
+  else if (dogImg) { dogImg.addEventListener('load', drawIdle); setTimeout(drawIdle, 600); }
+
+  return {
+    start() {
+      cancelAnimationFrame(raf);
+      state='playing'; score=0; frameCount=0; spawnT=0; coinT=0;
+      dogY=GROUND; dogVY=0; isJumping=false; doubleJump=false;
+      obstacles=[]; coins=[]; groundX=0; speed=3.5;
+      document.getElementById('r-score').textContent=0;
+      document.getElementById('r-btn').textContent='🔄 RESTART';
+      loop();
+    }
+  };
+
+  function loop() {
+    if (state !== 'playing') return;
+    frameCount++; speed = Math.min(12, 3.5 + frameCount*0.003); groundX -= speed;
+    spawnT++; if (spawnT >= Math.max(55, 110 - Math.floor(frameCount/80)*5)) { spawnObs(); spawnT=0; }
+    coinT++; if (coinT >= 70) { spawnCoin(); coinT=0; }
+    dogVY += GRAVITY; dogY += dogVY;
+    if (dogY >= GROUND) { dogY=GROUND; dogVY=0; isJumping=false; doubleJump=false; }
+    obstacles.forEach(ob => ob.x -= speed);
+    coins.forEach(c => c.x -= speed);
+    obstacles = obstacles.filter(ob => ob.x > -60);
+    coins = coins.filter(c => c.x > -20);
+    coins.forEach(c => {
+      if (!c.collected && Math.abs(c.x-DOG_X)<26 && Math.abs(c.y-(dogY-20))<26) { c.collected=true; score++; }
+    });
+    if (checkCollision()) { end(); return; }
+    drawScene(); raf = requestAnimationFrame(loop);
+  }
+})();
+
 function copyCA() {
   navigator.clipboard.writeText('345UM33EsHjqtF8BoxwTr1HorKBdh4oEuUSAzF2fdoge');
   const btn = document.querySelector('.ca-copy');
